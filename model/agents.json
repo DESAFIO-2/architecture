@@ -1,7 +1,7 @@
 {
   "embeddingModel": "bge-m3",
   "sourceRepo": "development",
-  "sourceCommit": "3d0ded5",
+  "sourceCommit": "2e04e71",
   "agents": [
     {
       "id": "triagem",
@@ -34,6 +34,15 @@
           "textField": "pergunta",
           "labelField": "pergunta",
           "groupValue": "variante de segurança (v2)"
+        },
+        {
+          "id": "pii_v1",
+          "path": "evals/datasets/pii_v1.jsonl",
+          "format": "jsonl",
+          "idField": "id",
+          "textField": "texto",
+          "groupValue": "mascaramento PII (LGPD)",
+          "labelField": "texto"
         }
       ]
     },
@@ -53,7 +62,7 @@
         },
         {
           "id": "evidencias_literais",
-          "path": "data/processed/evidence_chunks_v2.json",
+          "path": "data/processed/evidence_chunks_v3.json",
           "format": "json",
           "idField": "chunk_id",
           "textField": "text",

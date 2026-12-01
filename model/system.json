@@ -1,12 +1,12 @@
 {
   "id": "system",
   "title": "Arquitetura atual",
-  "subtitle": "Como o SUS Cidadão está hoje nos quatro repositórios da organização DESAFIO-2.",
-  "asOf": "2026-11-24",
+  "subtitle": "Como o SUS Cidadão está em 01/12/2026 nos repositórios da organização DESAFIO-2.",
+  "asOf": "2026-12-01",
   "sources": [
     {
       "repo": "development",
-      "commit": "3d0ded5"
+      "commit": "2e04e71"
     },
     {
       "repo": "data-engineering",
@@ -121,12 +121,32 @@
     {
       "id": "ds-sync",
       "lane": "dados",
-      "label": "Robô de estoque CEAF",
+      "label": "Robô CEAF (DS)",
       "kind": "process",
-      "status": "active",
+      "status": "experimental",
       "repo": "Data-Science",
       "path": ".github/workflows/infosaude-stock-sync.yml",
-      "description": "GitHub Actions em dias úteis (09h e 18h UTC) e às segundas, faz commit dos snapshots de estoque e mapas."
+      "description": "Workflow de coleta periódica no Data-Science; fluxo oficial foi portado para development/backend."
+    },
+    {
+      "id": "sync-ceaf",
+      "lane": "dados",
+      "label": "Sync InfoSaúde CEAF",
+      "kind": "process",
+      "status": "active",
+      "repo": "development",
+      "path": "backend/app/ingestion/infosaude_sync.py",
+      "description": "Sincroniza 857 registros CEAF e 231 unidades por PR (.github/workflows/infosaude-stock-sync.yml); entra em produção após rebuild/redeploy."
+    },
+    {
+      "id": "airflow",
+      "lane": "dados",
+      "label": "Airflow 3 (DAG)",
+      "kind": "process",
+      "status": "active",
+      "repo": "development",
+      "path": "orquestracao/dags",
+      "description": "DAG semanal (remedia_dados_avaliacao) valida InfoSaúde e executa avaliações offline reusando comandos do backend; não publica em produção sozinha."
     },
     {
       "id": "canonica",
@@ -145,8 +165,8 @@
       "kind": "store",
       "status": "active",
       "repo": "development",
-      "path": "data/processed/evidence_chunks_v2.json",
-      "description": "2.114 trechos literais com página e SHA-256 da fonte, um por occurrence_id."
+      "path": "data/processed/evidence_chunks_v3.json",
+      "description": "2.114 trechos literais com página e SHA-256 da fonte, um por occurrence_id (evidence_chunks_v3)."
     },
     {
       "id": "normativos",
@@ -163,10 +183,10 @@
       "lane": "artefatos",
       "label": "Snapshots de estoque",
       "kind": "store",
-      "status": "planned",
+      "status": "active",
       "repo": "development",
       "path": "data/processed/ceaf_live_stock.json",
-      "description": "Fora do fluxo: falta política de frescor e contrato aprovado."
+      "description": "857 registros CEAF e 231 unidades com datas separadas de painel e coleta; frescor por item (ADR 0009), sem cobertura UBS."
     },
     {
       "id": "api",
@@ -176,7 +196,17 @@
       "status": "active",
       "repo": "development",
       "path": "backend/app/api",
-      "description": "GET /health, GET /api/v1/medications/autocomplete, POST /api/v1/prescriptions/audit e POST /api/v1/agents/orchestrate. Stateless: rejeita session_id."
+      "description": "Rotas /health, /autocomplete, /prescriptions/audit, /agents/orchestrate, /agents/multimodal, /pharmacies/nearby, /ceaf-stock e /auth/*. Grafo segue stateless; rate limit e cabeçalhos na borda."
+    },
+    {
+      "id": "auth-pg",
+      "lane": "backend",
+      "label": "Auth, Postgres e A05",
+      "kind": "service",
+      "status": "active",
+      "repo": "development",
+      "path": "backend/app/api/autenticacao.py, backend/app/infrastructure/persistence/repositories/usuario_repository.py",
+      "description": "HMAC de CPF, Argon2id, refresh atômico em PostgreSQL 17 (ADR 0010), consentimento LGPD versionado (A05) e gate F01 por requisição (ADR 0012)."
     },
     {
       "id": "container",
@@ -186,7 +216,27 @@
       "status": "active",
       "repo": "development",
       "path": "backend/app/container.py",
-      "description": "Único ponto de composição de dependências (Clean Architecture)."
+      "description": "Único ponto de composição de dependências (Clean Architecture) e fiação explícita de provedores externos."
+    },
+    {
+      "id": "multimodal",
+      "lane": "backend",
+      "label": "Pipeline multimodal",
+      "kind": "component",
+      "status": "active",
+      "repo": "development",
+      "path": "backend/app/application/use_cases/process_multimodal.py",
+      "description": "PDF digital sem OCR, STT opcional (desabilitado por padrão) e confirmação humana obrigatória antes dos agentes (ADR 0008, gate F01 antes de STT externo)."
+    },
+    {
+      "id": "estoque-srv",
+      "lane": "backend",
+      "label": "Estoque CEAF e mapas",
+      "kind": "component",
+      "status": "active",
+      "repo": "development",
+      "path": "backend/app/application/pharmacy_stock.py",
+      "description": "Filtro por RA, distância por coordenadas, aviso de frescor por item (ADR 0009) e cobertura_ubs_disponivel=false."
     },
     {
       "id": "grafo",
@@ -196,7 +246,7 @@
       "status": "active",
       "repo": "development",
       "path": "backend/app/agents/orchestrator.py",
-      "description": "LangGraph StateGraph: triagem, auditor e consultor em paralelo, sintetizador."
+      "description": "LangGraph StateGraph: triagem, auditor e consultor em paralelo, sintetizador; recebe autorização F01 por invocação."
     },
     {
       "id": "guardrails",
@@ -226,17 +276,27 @@
       "status": "active",
       "repo": "development",
       "path": "backend/app/infrastructure/llm/generator.py",
-      "description": "Padrão determinístico (sem LLM). Ollama ou Gemini só quando configurado."
+      "description": "Padrão determinístico (sem LLM). Ollama (qwen3.5:4b) ou Gemini classificados como externos por padrão e exigem opt-in F01."
+    },
+    {
+      "id": "mobile-app",
+      "lane": "clientes",
+      "label": "App Mobile (Expo)",
+      "kind": "client",
+      "status": "active",
+      "repo": "development",
+      "path": "mobile/src",
+      "description": "Cliente oficial Expo/NativeWind no development: dados reais sem mocks, cofre atômico v2 (ADR 0011), alarmes privados, bloqueio 5 min e cadastro/Perfil A05. Fontes no chat, prefs de alarme, GPS, CEAF e PDF seguem em integração."
     },
     {
       "id": "fe-app",
       "lane": "clientes",
-      "label": "App Front-End-",
+      "label": "Base Front-End-",
       "kind": "client",
       "status": "experimental",
       "repo": "Front-End-",
       "path": "src",
-      "description": "Expo + NativeWind com login, início e farmácias. Sem commits desde 06/11 e não chama a API do backend."
+      "description": "Repositório visual congelado em 06/11; importado e evoluído em development/mobile."
     },
     {
       "id": "ds-app",
@@ -246,7 +306,7 @@
       "status": "experimental",
       "repo": "Data-Science",
       "path": "prototype/src/services/api.ts",
-      "description": "App mobile com voz Zelo. Usa um único endereço (porta 8000) para dois contratos: /v1/chat, /v1/voice-turn, /v1/tts e /v1/sessions da API do Data-Science, mais autocomplete e auditoria, que só existem no development."
+      "description": "Protótipo paralelo no Data-Science; substituído pelo cliente unificado em development/mobile."
     },
     {
       "id": "ds-api",
@@ -256,7 +316,7 @@
       "status": "experimental",
       "repo": "Data-Science",
       "path": "src/sus_cidadao_ds/api/app.py",
-      "description": "FastAPI paralela com chat, voz (Gemini 2.5 Flash), TTS e sessões com memória. Tem agentes, RAG v9 e guardrails próprios."
+      "description": "FastAPI paralela experimental com chat, voz (Gemini 2.5 Flash) e sessões em memória; fora do produto oficial."
     },
     {
       "id": "cli",
@@ -266,7 +326,7 @@
       "status": "active",
       "repo": "development",
       "path": "backend/app/agents/demo.py",
-      "description": "Demonstração do grafo pela API em processo."
+      "description": "Demonstração em processo do grafo e do fluxo multimodal (--autorizar-ia-externa padrão False)."
     },
     {
       "id": "evals",
@@ -276,7 +336,7 @@
       "status": "active",
       "repo": "development",
       "path": "evals/",
-      "description": "Golden sets v1/v2, RAGAS 0.4.3, suíte de segurança de 4 braços e avaliação da Semana 4."
+      "description": "Golden sets v1/v2, PII, anti-injeção, RAGAS 0.4.4, multimodal, 4 braços e Semana 4."
     },
     {
       "id": "mlflow",
@@ -296,7 +356,7 @@
       "status": "active",
       "repo": "development",
       "path": "backend/app/core/telemetry.py, observability/docker-compose.yml",
-      "description": "Spans por operação, sem texto do cidadão."
+      "description": "Spans por operação sem dados pessoais nem query strings sensíveis."
     },
     {
       "id": "ci",
@@ -306,7 +366,7 @@
       "status": "active",
       "repo": "development",
       "path": ".github/workflows",
-      "description": "Lint, tipos, testes, benchmark determinístico e smoke de segurança."
+      "description": "Lint, tipos, pytest + PostgreSQL, DAST (ZAP + Schemathesis), Bandit, Semgrep, Trivy, Gitleaks, mobile-ci e airflow-test."
     }
   ],
   "edges": [
@@ -328,7 +388,12 @@
     },
     {
       "from": "infosaude",
-      "to": "ds-sync"
+      "to": "sync-ceaf"
+    },
+    {
+      "from": "infosaude",
+      "to": "ds-sync",
+      "style": "dashed"
     },
     {
       "from": "de-ingestao",
@@ -351,8 +416,13 @@
       "style": "dashed"
     },
     {
-      "from": "ds-sync",
-      "to": "estoque",
+      "from": "sync-ceaf",
+      "to": "estoque"
+    },
+    {
+      "from": "airflow",
+      "to": "evals",
+      "label": "disparo semanal",
       "style": "dashed"
     },
     {
@@ -374,8 +444,28 @@
       "to": "retrieval"
     },
     {
+      "from": "estoque",
+      "to": "estoque-srv"
+    },
+    {
+      "from": "api",
+      "to": "auth-pg"
+    },
+    {
       "from": "api",
       "to": "container"
+    },
+    {
+      "from": "api",
+      "to": "multimodal"
+    },
+    {
+      "from": "api",
+      "to": "estoque-srv"
+    },
+    {
+      "from": "multimodal",
+      "to": "grafo"
     },
     {
       "from": "container",
@@ -394,13 +484,22 @@
       "to": "gerador"
     },
     {
+      "from": "mobile-app",
+      "to": "api"
+    },
+    {
+      "from": "mobile-app",
+      "to": "auth-pg",
+      "label": "auth e A05"
+    },
+    {
       "from": "cli",
       "to": "api"
     },
     {
       "from": "fe-app",
-      "to": "api",
-      "label": "não integrado",
+      "to": "mobile-app",
+      "label": "portado (06/11)",
       "style": "dashed"
     },
     {
@@ -422,45 +521,35 @@
     {
       "from": "ds-app",
       "to": "ds-api",
-      "label": "chat e voz"
-    },
-    {
-      "from": "ds-app",
-      "to": "api",
-      "label": "autocomplete e auditoria",
+      "label": "protótipo",
       "style": "dashed"
     }
   ],
   "findings": [
     {
       "severity": "high",
-      "title": "Núcleo duplicado entre repositórios",
-      "text": "O Data-Science tem agentes, recuperação, guardrails, API e corpus v9 próprios, paralelos ao backend do development. Duas implementações do mesmo domínio vão divergir."
+      "title": "Integração final pendente no app e deploy",
+      "text": "Autenticação A05/F01, multimodal PDF, estoque CEAF e cofre estão no código, mas telas do app (fontes, preferências de alarme, CEAF, PDF, GPS), novo APK e Railway (/health 404 em 01/12) seguem pendentes."
     },
     {
       "severity": "high",
-      "title": "Dois apps mobile",
-      "text": "O Front-End- está parado desde 06/11 e não chama nenhuma API. O app ativo é o protótipo do Data-Science, que mistura no mesmo endereço os contratos de duas APIs."
-    },
-    {
-      "severity": "high",
-      "title": "Sessão contra stateless",
-      "text": "A API do Data-Science guarda sessões (/v1/sessions). O backend do development rejeita session_id porque o contrato é stateless (docs/architecture/agentes_semana4.md). Os dois desenhos são incompatíveis."
+      "title": "Geração e voz ainda sem aprovação de produto",
+      "text": "A API sobe determinística por padrão e STT vem desabilitado; qwen3.5:4b teve omissão qualitativa e faster-whisper small reprovou no gate funcional (6/8 cenários, cob. 0,6603)."
     },
     {
       "severity": "medium",
-      "title": "Corpus em três versões",
-      "text": "O backend usa a portação do v9, o data-engineering aprovou o v10 em 18/11, e o Data-Science replica o v9. Falta definir qual release alimenta a API."
+      "title": "Núcleo legado em paralelo no Data-Science",
+      "text": "O cliente oficial foi unificado em development/mobile, mas protótipo e API próprios ainda permanecem no repositório Data-Science."
     },
     {
       "severity": "medium",
-      "title": "Modelo de produção não decidido",
-      "text": "A API sobe em modo determinístico, o config aponta Gemini, e os experimentos usam Qwen 2.5 local. Nenhum ADR escolhe o modelo do cidadão."
+      "title": "Corpus sem vetor em execução e releases paralelos",
+      "text": "A API usa evidence_chunks_v3 com busca lexical; o data-engineering mantém índices ChromaDB e releases próprios."
     },
     {
       "severity": "low",
-      "title": "Estoque fora do fluxo",
-      "text": "Os snapshots do robô chegam ao repositório, mas a API não os usa por falta de política de frescor. Isso está correto até existir o contrato."
+      "title": "Strix autenticado pendente após integração",
+      "text": "DAST (ZAP + Schemathesis), Bandit, Semgrep, Trivy e PII passam no CI, mas o pentest Strix final depende da superfície integrada e URL ativa."
     }
   ]
 }
