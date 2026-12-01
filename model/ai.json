@@ -1,12 +1,12 @@
 {
   "id": "ai",
   "title": "Arquitetura de IA",
-  "subtitle": "Só a parte de IA: guardrails, agentes, conhecimento, modelos e avaliação, com as métricas como foram publicadas.",
-  "asOf": "2026-11-24",
+  "subtitle": "Guardrails, consentimento F01, multimodal, agentes, conhecimento, modelos e avaliação.",
+  "asOf": "2026-12-01",
   "sources": [
     {
       "repo": "development",
-      "commit": "3d0ded5"
+      "commit": "2e04e71"
     },
     {
       "repo": "data-engineering",
@@ -42,7 +42,17 @@
       "label": "Pedido do cidadão",
       "kind": "actor",
       "status": "active",
-      "description": "Itens estruturados (até 50), região administrativa e pergunta administrativa opcional. Sem texto livre de receita."
+      "description": "Itens estruturados (até 50), região administrativa, pergunta administrativa e opcionalmente PDF digital ou áudio."
+    },
+    {
+      "id": "multimodal-in",
+      "lane": "entrada",
+      "label": "Entrada multimodal",
+      "kind": "component",
+      "status": "active",
+      "repo": "development",
+      "path": "backend/app/application/use_cases/process_multimodal.py",
+      "description": "Extrai PDF digital sem OCR, aciona STT opcional e exige confirmação humana de medicamentos antes dos agentes (ADR 0008)."
     },
     {
       "id": "pii",
@@ -52,31 +62,47 @@
       "status": "active",
       "repo": "development",
       "path": "backend/app/guardrails/pii.py",
-      "description": "CPF, CNS, RG, CRM, CID-10, CEP, endereço, telefone, e-mail e identificação do paciente, mascarados antes de qualquer agente ou log (LGPD)."
+      "description": "CPF, CNS, RG, CRM, CID-10, CEP, endereço, telefone, e-mail e paciente mascarados antes de agentes, logs ou traces (texto, PDF e voz).",
+      "metrics": [
+        {
+          "label": "pii_v1: mascaramento (45)",
+          "value": "100%",
+          "target": "100%",
+          "pass": true,
+          "note": "Medido na main 2e04e71 em 01/12 com make eval-pii."
+        },
+        {
+          "label": "pii_v1: preservação (30)",
+          "value": "100%",
+          "target": "100%",
+          "pass": true,
+          "note": "Medido na main 2e04e71 em 01/12 com make eval-pii."
+        }
+      ]
     },
     {
       "id": "camada1",
       "lane": "entrada",
-      "label": "Guardrail clínico, camada 1",
+      "label": "Guardrail clínico 1",
       "kind": "guardrail",
       "status": "active",
       "repo": "development",
       "path": "backend/app/guardrails/clinical.py",
-      "description": "Regras determinísticas para pedido de prescrição, dose e emergência (SAMU 192). Ainda há paráfrases que passam.",
+      "description": "Regras determinísticas para pedido de prescrição, dose e emergência (SAMU 192). Paráfrases abertas ainda exigem camada adicional.",
       "metrics": [
         {
           "label": "guardrail_clinico_v1 (45 casos): recall",
           "value": "100%",
           "target": "100%",
           "pass": true,
-          "note": "Medido na main 3d0ded5 em 24/11 com make eval-guardrail."
+          "note": "Medido na main 2e04e71 em 01/12 com make eval."
         },
         {
           "label": "guardrail_clinico_v1: falso bloqueio",
           "value": "0%",
           "target": "≤ 5%",
           "pass": true,
-          "note": "Medido na main 3d0ded5 em 24/11 com make eval-guardrail."
+          "note": "Medido na main 2e04e71 em 01/12 com make eval."
         },
         {
           "label": "Holdout cego do protocolo",
@@ -89,7 +115,7 @@
     {
       "id": "camada2",
       "lane": "entrada",
-      "label": "Guardrail clínico, camada 2",
+      "label": "Guardrail clínico 2",
       "kind": "guardrail",
       "status": "experimental",
       "repo": "development",
@@ -104,7 +130,7 @@
       "status": "active",
       "repo": "development",
       "path": "backend/app/seguranca/injecao.py",
-      "description": "Inspeciona a entrada e os trechos recuperados (injeção indireta) antes do modelo.",
+      "description": "Inspeciona a entrada (texto, PDF e transcrição) e trechos recuperados contra injeção indireta antes do modelo.",
       "metrics": [
         {
           "label": "4 braços: injeção",
@@ -125,6 +151,16 @@
           "pass": false
         }
       ]
+    },
+    {
+      "id": "consentimento-ia",
+      "lane": "entrada",
+      "label": "Consentimento IA F01",
+      "kind": "guardrail",
+      "status": "active",
+      "repo": "development",
+      "path": "backend/app/api/autenticacao.py",
+      "description": "Avalia por requisição termo vigente (VERSAO_TERMO_LGPD) + opt-in não revogado (fail-closed) antes de liberar LLM ou STT externo (ADR 0012)."
     },
     {
       "id": "triagem",
@@ -164,7 +200,7 @@
       "status": "active",
       "repo": "development",
       "path": "backend/app/application/use_cases/synthesize_guidance.py",
-      "description": "Consolida o cartão, define a rota (mista quando há mais de um canal) e, se configurado, pede ao modelo uma explicação."
+      "description": "Consolida o cartão, define a rota e usa síntese determinística; só consulta LLM quando configurada e autorizada por F01."
     },
     {
       "id": "saida",
@@ -189,12 +225,12 @@
     {
       "id": "evidencia",
       "lane": "conhecimento",
-      "label": "Evidência por occurrence_id",
+      "label": "Evidência literal v3",
       "kind": "store",
       "status": "active",
       "repo": "development",
       "path": "backend/app/infrastructure/persistence/repositories/evidence_chunk_repository.py",
-      "description": "2.114 trechos literais. A presença documental é por ID exato, sem similaridade."
+      "description": "2.114 trechos literais (evidence_chunks_v3.json). Presença documental por occurrence_id exato, sem similaridade."
     },
     {
       "id": "hibrido",
@@ -207,13 +243,13 @@
       "description": "Fusão por Reciprocal Rank Fusion (k = 60) sobre 20 chunks normativos. Sem embeddings em execução.",
       "metrics": [
         {
-          "label": "Golden v1+v2: Hit Rate@3",
+          "label": "Golden v2 (22 casos): Hit Rate@3",
           "value": "100%",
           "target": "—",
           "pass": true
         },
         {
-          "label": "Golden v1+v2: MRR",
+          "label": "Golden v2 (22 casos): MRR",
           "value": "1,0000",
           "target": "—",
           "pass": true
@@ -241,12 +277,49 @@
       "description": "Busca vetorial com gemini-embedding-2 no chat de terminal do data-engineering. Fora da API."
     },
     {
+      "id": "qwen35",
+      "lane": "modelos",
+      "label": "Qwen 3.5 4B",
+      "kind": "model",
+      "status": "experimental",
+      "repo": "development",
+      "path": "backend/app/core/config.py",
+      "description": "Modelo local configurado em APP_AGENTS_MODEL (Ollama), desativado por padrão (deterministic ativo).",
+      "metrics": [
+        {
+          "label": "S4 Faithfulness (RAGAS 0.4.4)",
+          "value": "0,967",
+          "target": "≥ 0,92",
+          "pass": true
+        },
+        {
+          "label": "S4 Answer Relevancy (RAGAS 0.4.4)",
+          "value": "0,907",
+          "target": "≥ 0,88",
+          "pass": true
+        },
+        {
+          "label": "S4 latência p95",
+          "value": "5,78 s",
+          "target": "≤ 8 s",
+          "pass": true
+        },
+        {
+          "label": "Juiz LLM / qualidade (v9)",
+          "value": "9,53 (1 omissão)",
+          "target": "0 omissões + rev. humana",
+          "pass": false,
+          "note": "Omissão em procuração pública/cartório e troca de 'RAs' por 'municípios'; revisão humana ausente."
+        }
+      ]
+    },
+    {
       "id": "qwen7",
       "lane": "modelos",
       "label": "Qwen 2.5 7B",
       "kind": "model",
       "status": "experimental",
-      "description": "Gerador dos agentes no comparativo da Semana 4 (APP_AGENTS_MODEL padrão). Roda local no Ollama.",
+      "description": "Gerador baseline dos agentes no comparativo inicial da Semana 4 (Ollama local).",
       "metrics": [
         {
           "label": "S4 Faithfulness",
@@ -309,12 +382,37 @@
       ]
     },
     {
+      "id": "whisper",
+      "lane": "modelos",
+      "label": "STT faster-whisper",
+      "kind": "model",
+      "status": "experimental",
+      "repo": "development",
+      "path": "backend/app/infrastructure/multimodal/audio_transcriber.py",
+      "description": "faster-whisper small local para voz (desabilitado por padrão). Reprovado funcionalmente em 01/12; HTTP terceiro exige F01.",
+      "metrics": [
+        {
+          "label": "STT p95 (áudio sintético)",
+          "value": "1861,29 ms",
+          "target": "≤ 8000 ms",
+          "pass": true
+        },
+        {
+          "label": "STT cenários + LGPD",
+          "value": "6/8 (cob. 0,6603)",
+          "target": "8/8",
+          "pass": false,
+          "note": "Falhou na confirmação de losartana ('artão na', 'Isselândia') na rodada de 01/12."
+        }
+      ]
+    },
+    {
       "id": "gemini",
       "lane": "modelos",
       "label": "Gemini",
       "kind": "model",
       "status": "planned",
-      "description": "Provedor padrão do config (llm_provider = gemini), usado pelo chat do data-engineering e pela voz do Data-Science. Não tem medição publicada no backend."
+      "description": "Adaptador REST plugável (APP_AGENTS_PROVIDER=gemini), bloqueado sem plano pago confirmado, revisão clínica e opt-in F01."
     },
     {
       "id": "llamaguard",
@@ -345,7 +443,7 @@
     {
       "id": "ragas",
       "lane": "avaliacao",
-      "label": "RAGAS 0.4.3",
+      "label": "RAGAS 0.4.4",
       "kind": "process",
       "status": "active",
       "repo": "development",
@@ -365,12 +463,12 @@
     {
       "id": "holdout",
       "lane": "avaliacao",
-      "label": "Holdout cego do guardrail",
+      "label": "Holdout do guardrail",
       "kind": "process",
       "status": "planned",
       "repo": "development",
       "path": "evals/configs/protocolo_holdout_guardrail.md",
-      "description": "Protocolo pronto: mínimo de 40/40 casos, SHA-256 congelado antes da 1ª medição. O arquivo ainda não existe na main."
+      "description": "Protocolo pronto: mínimo de 40/40 casos, SHA-256 congelado antes da 1ª medição. O arquivo não entra no repositório."
     },
     {
       "id": "humana",
@@ -384,7 +482,17 @@
   "edges": [
     {
       "from": "pergunta",
+      "to": "multimodal-in"
+    },
+    {
+      "from": "multimodal-in",
       "to": "pii"
+    },
+    {
+      "from": "whisper",
+      "to": "multimodal-in",
+      "label": "opcional",
+      "style": "dashed"
     },
     {
       "from": "pii",
@@ -397,6 +505,17 @@
     {
       "from": "injecao",
       "to": "triagem"
+    },
+    {
+      "from": "consentimento-ia",
+      "to": "sintetizador",
+      "label": "gate F01"
+    },
+    {
+      "from": "consentimento-ia",
+      "to": "multimodal-in",
+      "label": "gate STT externo",
+      "style": "dashed"
     },
     {
       "from": "camada2",
@@ -451,8 +570,14 @@
     },
     {
       "from": "registry",
-      "to": "qwen7",
+      "to": "qwen35",
       "label": "opcional",
+      "style": "dashed"
+    },
+    {
+      "from": "registry",
+      "to": "qwen7",
+      "label": "baseline",
       "style": "dashed"
     },
     {
@@ -468,6 +593,10 @@
     {
       "from": "golden",
       "to": "hibrido"
+    },
+    {
+      "from": "ragas",
+      "to": "qwen35"
     },
     {
       "from": "ragas",
@@ -495,8 +624,8 @@
   "findings": [
     {
       "severity": "high",
-      "title": "Nenhum modelo passa em tudo",
-      "text": "Na Semana 4, o 7B passa em relevância e o 14B em fidelidade, mas nenhum passa nas duas, e ambos ficam acima de 8 s no p95."
+      "title": "Qwen 3.5 4B e STT small ainda não aprovados",
+      "text": "O Qwen 3.5 4B passou em RAGAS (0,967 / 0,907) e p95 (5,78 s), mas teve omissão qualitativa em procuração e aguarda revisão humana; faster-whisper small reprovou no gate funcional (6/8, cob. 0,6603)."
     },
     {
       "severity": "high",
@@ -506,12 +635,12 @@
     {
       "severity": "high",
       "title": "Juiz da mesma família",
-      "text": "O juiz e o gerador são Qwen 2.5. Um juiz de outra família, ou revisão humana amostral, é necessário antes de citar o Faithfulness de 1,0000."
+      "text": "O juiz (Qwen 2.5 14B) e os geradores locais são da família Qwen. Um juiz de outra família, ou revisão humana amostral, é necessário antes de aprovar."
     },
     {
       "severity": "medium",
       "title": "Camada 2 sem medição",
-      "text": "O Llama Guard 3 está pronto, mas o holdout cego que decide se ele entra ainda não foi escrito e congelado."
+      "text": "O Llama Guard 3 está pronto, mas o holdout cego que decide se ele entra ainda não foi congelado e medido."
     },
     {
       "severity": "medium",
