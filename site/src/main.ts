@@ -21,7 +21,9 @@ const main = h("main", { class: "main" });
 app.append(
   h("header", { class: "top" },
     h("div", { class: "brand" },
-      h("span", { class: "mark", "aria-hidden": "true" }),
+      h("span", { class: "logo" },
+        h("img", { src: "marca-logo.png", alt: "Remedia", width: "132", height: "44" }),
+      ),
       h("div", {}, h("h1", {}, "SUS Cidadão · Arquitetura"), h("p", {}, "DESAFIO-2 · fonte única em model/*.json")),
     ),
     nav,
